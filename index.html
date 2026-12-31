@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image to Alight Motion XML</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+  h1 { font-size: 1.4rem; }
+  .row { display: flex; gap: 1rem; flex-wrap: wrap; align-items: end; margin: 1rem 0; }
+  label { display: flex; flex-direction: column; font-size: .9rem; gap: .3rem; }
+  input[type=number] { width: 110px; padding: .4rem; }
+  button { padding: .6rem 1.2rem; font-size: 1rem; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: wait; }
+  #status { min-height: 1.2rem; color: #555; }
+  #error { color: #b00020; }
+  .previews { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 1rem; }
+  .box { border: 1px solid #ddd; border-radius: 8px; padding: .5rem; width: 340px; }
+  .box img, .box .svgbox { width: 100%; background: #fff; }
+  pre { max-height: 240px; overflow: auto; background: #f6f6f6; padding: .5rem; font-size: .75rem; }
+</style>
+</head>
+<body>
+<h1>Image → SVG → Alight Motion XML</h1>
+
+<form id="form">
+  <input type="file" id="image" accept="image/png,image/jpeg,image/webp" required>
+  <div class="row">
+    <label>Canvas (px)<input type="number" id="canvas" value="1080" min="100" max="4096"></label>
+    <label>FPS<input type="number" id="fps" value="60" min="1" max="120"></label>
+    <button type="submit" id="go">Convert</button>
+  </div>
+</form>
+
+<div id="status"></div>
+<div id="error"></div>
+
+<div class="previews">
+  <div class="box"><strong>Source</strong><img id="src" alt=""></div>
+  <div class="box"><strong>SVG</strong><div class="svgbox" id="svgout"></div></div>
+</div>
+
+<div class="row" id="downloads" hidden>
+  <button id="dlSvg" type="button">Download SVG</button>
+  <button id="dlXml" type="button">Download Alight Motion XML</button>
+</div>
+<pre id="xmlout" hidden></pre>
+
+<script>
+const form = document.getElementById("form");
+const statusEl = document.getElementById("status");
+const errorEl = document.getElementById("error");
+let svgText = "", xmlText = "";
+
+document.getElementById("image").addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (file) document.getElementById("src").src = URL.createObjectURL(file);
+});
+
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+form.addEventListener("submit", async e => {
+  e.preventDefault();
+  errorEl.textContent = "";
+  const btn = document.getElementById("go");
+  btn.disabled = true;
+  statusEl.textContent = "Vectorizing (this can take a few seconds)...";
+
+  const fd = new FormData();
+  fd.append("image", document.getElementById("image").files[0]);
+  fd.append("canvas", document.getElementById("canvas").value);
+  fd.append("fps", document.getElementById("fps").value);
+
+  try {
+    const res = await fetch("/convert", { method: "POST", body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Conversion failed");
+
+    svgText = data.svg;
+    xmlText = data.xml;
+    document.getElementById("svgout").innerHTML = svgText;
+    document.getElementById("xmlout").textContent = xmlText.slice(0, 4000);
+    document.getElementById("xmlout").hidden = false;
+    document.getElementById("downloads").hidden = false;
+    statusEl.textContent = `Done. ${data.paths} paths converted.`;
+  } catch (err) {
+    errorEl.textContent = err.message;
+    statusEl.textContent = "";
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("dlSvg").onclick = () => download("trace.svg", svgText, "image/svg+xml");
+document.getElementById("dlXml").onclick = () => download("project.xml", xmlText, "application/xml");
+</script>
+</body>
+</html>
